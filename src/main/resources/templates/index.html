@@ -1,0 +1,1511 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Enterprise Security Key Manager</title>
+    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+    <style>
+        :root {
+            --bg:         #0b0f18;
+            --panel:      #111827;
+            --surface:    #1a2236;
+            --border:     #1f2d45;
+            --border-hi:  #2e4070;
+            --text:       #e2eaf6;
+            --muted:      #5a7299;
+            --dim:        #2a3a55;
+            --accent:     #00e5ff;
+            --accent-dim: rgba(0,229,255,0.08);
+            --accent-brd: rgba(0,229,255,0.22);
+            --green:      #00d68f;
+            --green-dim:  rgba(0,214,143,0.08);
+            --amber:      #ffb74d;
+            --red:        #ff5252;
+            --purple:     #ce93d8;
+        }
+
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: 'Space Grotesk', sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            min-height: 100vh;
+            overflow-x: hidden;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        /* Subtle scanline texture */
+        body::before {
+            content:'';
+            position:fixed; inset:0; z-index:0; pointer-events:none;
+            background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,229,255,0.008) 2px, rgba(0,229,255,0.008) 4px);
+        }
+
+        /* Grid dots */
+        body::after {
+            content:'';
+            position:fixed; inset:0; z-index:0; pointer-events:none;
+            background-image: radial-gradient(circle, rgba(0,229,255,0.06) 1px, transparent 1px);
+            background-size: 32px 32px;
+        }
+
+        /* ── Layout ──────────────────────────────────────────────── */
+        .app {
+            position: relative; z-index: 1;
+            width: 100%;
+            max-width: none;
+            margin: 0;
+            padding: 1.25rem;
+            display: grid;
+            grid-template-rows: auto 1fr;
+            grid-template-columns: 380px 1fr;
+            gap: 1.25rem;
+            min-height: 100vh;
+        }
+
+        /* ── HEADER ──────────────────────────────────────────────── */
+        .header {
+            grid-column: 1 / -1;
+            background: var(--panel);
+            border: 1px solid var(--border);
+            border-top: 2px solid var(--accent);
+            border-radius: 0 0 12px 12px;
+            padding: 0.9rem 1.5rem;
+            display: flex; align-items: center; justify-content: space-between;
+        }
+        .brand { display: flex; align-items: center; gap: 1rem; }
+        .brand-logo {
+            position: relative; width: 44px; height: 44px;
+        }
+        .brand-logo svg.shield-bg {
+            width: 44px; height: 44px;
+            color: var(--accent);
+            filter: drop-shadow(0 0 8px rgba(0,229,255,0.5));
+        }
+        .brand-logo .lock-icon {
+            position: absolute; inset: 0;
+            display: flex; align-items: center; justify-content: center;
+        }
+        .brand-logo .lock-icon svg { width: 18px; height: 18px; color: #0b0f18; stroke-width: 2.5; }
+        .brand-name { font-size: 1.08rem; font-weight: 800; letter-spacing: -0.4px; }
+        .brand-name span { color: var(--accent); }
+        .brand-sub { font-size: 0.72rem; color: var(--muted); margin-top: 2px; letter-spacing: 0.04em; text-transform: uppercase; }
+
+        .header-chips { display: flex; align-items: center; gap: 0.75rem; }
+        .chip {
+            display: flex; align-items: center; gap: 0.4rem;
+            padding: 0.3rem 0.8rem; border-radius: 4px;
+            font-size: 0.74rem; font-weight: 600; letter-spacing: 0.03em;
+            font-family: 'Space Mono', monospace;
+        }
+        .chip-green { background: var(--green-dim); border: 1px solid rgba(0,214,143,0.3); color: var(--green); }
+        .chip-cyan  { background: var(--accent-dim); border: 1px solid var(--accent-brd); color: var(--accent); }
+        .chip-amber { background: rgba(255,183,77,0.08); border: 1px solid rgba(255,183,77,0.25); color: var(--amber); }
+        .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; animation: blink 2s ease-in-out infinite; }
+        @keyframes blink { 0%,100%{opacity:1;} 50%{opacity:0.2;} }
+
+        /* ── SIDEBAR ─────────────────────────────────────────────── */
+        .sidebar { display: flex; flex-direction: column; gap: 1.1rem; }
+
+        /* ── CARD / PANEL ────────────────────────────────────────── */
+        .card {
+            background: var(--panel);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            overflow: hidden;
+        }
+        .card-head {
+            display: flex; align-items: center; gap: 0.6rem;
+            padding: 0.75rem 1.1rem;
+            border-bottom: 1px solid var(--border);
+            background: rgba(0,0,0,0.2);
+        }
+        .card-head-icon {
+            width: 26px; height: 26px; border-radius: 6px;
+            background: var(--accent-dim); border: 1px solid var(--accent-brd);
+            display: flex; align-items: center; justify-content: center;
+        }
+        .card-head-icon svg { width: 13px; height: 13px; color: var(--accent); }
+        .card-head h2 { font-size: 0.74rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); }
+        .card-head .count {
+            margin-left: auto; font-size: 0.6rem; font-family: 'JetBrains Mono', monospace;
+            background: var(--surface); border: 1px solid var(--border); color: var(--muted);
+            padding: 1px 7px; border-radius: 999px;
+        }
+
+        /* ── ALGO LIST ───────────────────────────────────────────── */
+        .algo-scroll { max-height: 390px; overflow-y: auto; padding: 0.5rem; }
+        .algo-scroll::-webkit-scrollbar { width: 3px; }
+        .algo-scroll::-webkit-scrollbar-thumb { background: var(--border-hi); border-radius: 3px; }
+
+        .cat-head {
+            font-size: 0.58rem; font-weight: 700; text-transform: uppercase;
+            letter-spacing: 0.12em; color: var(--dim); padding: 0.65rem 0.5rem 0.25rem;
+            display: flex; align-items: center; gap: 0.5rem;
+        }
+        .cat-head::after { content:''; flex:1; height:1px; background: var(--border); }
+
+        .algo-row {
+            display: flex; align-items: center; gap: 0.7rem;
+            padding: 0.55rem 0.6rem; border-radius: 7px; cursor: pointer;
+            border: 1px solid transparent; transition: all 0.18s;
+        }
+        .algo-row:hover { background: var(--surface); border-color: var(--border-hi); }
+        .algo-row.sel   { background: rgba(0,229,255,0.06); border-color: rgba(0,229,255,0.3); }
+
+        .algo-icon {
+            flex-shrink: 0; width: 28px; height: 28px; border-radius: 6px;
+            display: flex; align-items: center; justify-content: center;
+        }
+        .algo-icon svg { width: 13px; height: 13px; }
+        .sym-icon  { background: rgba(0,229,255,0.1);  color: var(--accent); border: 1px solid rgba(0,229,255,0.2);  }
+        .hmac-icon { background: rgba(206,147,216,0.1);color: var(--purple); border: 1px solid rgba(206,147,216,0.2); }
+        .kdf-icon  { background: rgba(0,214,143,0.1);  color: var(--green);  border: 1px solid rgba(0,214,143,0.2);  }
+        .asym-icon { background: rgba(255,183,77,0.1); color: var(--amber);  border: 1px solid rgba(255,183,77,0.2);  }
+
+        .algo-info { flex: 1; min-width: 0; }
+        .algo-name { font-size: 0.75rem; font-weight: 600; }
+        .algo-row.sel .algo-name { color: var(--accent); }
+        .algo-hint { font-size: 0.6rem; color: var(--muted); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+        .algo-pill {
+            flex-shrink: 0; font-size: 0.57rem; font-weight: 700;
+            padding: 2px 6px; border-radius: 3px;
+            font-family: 'Space Mono', monospace;
+        }
+        .pill-sym  { background: rgba(0,229,255,0.08);  color: var(--accent); }
+        .pill-hmac { background: rgba(206,147,216,0.08);color: var(--purple); }
+        .pill-kdf  { background: rgba(0,214,143,0.08);  color: var(--green);  }
+        .pill-asym { background: rgba(255,183,77,0.08); color: var(--amber);  }
+
+        /* ── DETAIL ROWS ─────────────────────────────────────────── */
+        .detail-grid { padding: 0.7rem 1rem; display: flex; flex-direction: column; }
+        .drow {
+            display: flex; align-items: center; justify-content: space-between;
+            padding: 0.45rem 0; border-bottom: 1px solid var(--border);
+            font-size: 0.74rem;
+        }
+        .drow:last-child { border: none; }
+        .drow-label { display: flex; align-items: center; gap: 0.4rem; color: var(--muted); }
+        .drow-label svg { width: 11px; height: 11px; }
+        .drow-val { font-family: 'Space Mono', monospace; font-size: 0.72rem; color: var(--text); }
+        .drow-val.hl { color: var(--accent); background: var(--accent-dim); padding: 1px 7px; border-radius: 3px; border: 1px solid var(--accent-brd); }
+
+        /* ── MAIN COLUMN ─────────────────────────────────────────── */
+        .main-col { display: flex; flex-direction: column; gap: 1.1rem; }
+
+        /* ── TOOLBAR ─────────────────────────────────────────────── */
+        .toolbar {
+            display: flex; align-items: center; gap: 0.65rem;
+            padding: 0.85rem 1.1rem;
+            flex-wrap: wrap;
+        }
+        .btn {
+            display: inline-flex; align-items: center; gap: 0.45rem;
+            padding: 0.55rem 1.1rem; border-radius: 6px; border: 1px solid;
+            font-family: 'Space Grotesk', sans-serif; font-size: 0.84rem; font-weight: 600;
+            cursor: pointer; transition: all 0.18s; line-height: 1; letter-spacing: 0.01em;
+        }
+        .btn svg { width: 14px; height: 14px; }
+        .btn:active { transform: scale(0.95); }
+        .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+        .env-select {
+            background: var(--surface);
+            border: 1px solid var(--border-hi);
+            color: var(--text);
+            border-radius: 6px;
+            padding: 0.52rem 0.7rem;
+            font-size: 0.79rem;
+            font-family: 'Space Mono', monospace;
+        }
+
+        .env-algo-note {
+            font-size: 0.76rem;
+            color: var(--muted);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 0.45rem 0.75rem;
+            background: var(--surface);
+            font-family: 'Space Mono', monospace;
+        }
+
+        .btn-primary {
+            background: var(--accent); color: #0b0f18; border-color: var(--accent);
+            box-shadow: 0 0 18px rgba(0,229,255,0.25);
+        }
+        .btn-primary:hover:not(:disabled) { box-shadow: 0 0 28px rgba(0,229,255,0.45); transform: translateY(-1px); }
+
+        .btn-ghost {
+            background: transparent; color: var(--text); border-color: var(--border-hi);
+        }
+        .btn-ghost:hover { background: var(--surface); border-color: var(--muted); }
+
+        .btn-red {
+            background: transparent; color: var(--red); border-color: rgba(255,82,82,0.3);
+        }
+        .btn-red:hover { background: rgba(255,82,82,0.08); }
+
+        .btn-green {
+            background: rgba(0,214,143,0.08); color: var(--green); border-color: rgba(0,214,143,0.3);
+        }
+        .btn-green:hover:not(:disabled) { background: rgba(0,214,143,0.16); border-color: rgba(0,214,143,0.55); transform: translateY(-1px); }
+        .btn-green:disabled { opacity: 0.35; cursor: not-allowed; }
+
+        .sep { width: 1px; height: 24px; background: var(--border); margin: 0 0.15rem; }
+
+        /* ── FLOW TRACK ──────────────────────────────────────────── */
+        .flow-wrap { padding: 0 1.1rem 1.1rem; }
+        .flow-bar {
+            display: flex; align-items: center;
+            background: var(--bg); border: 1px solid var(--border);
+            border-radius: 8px; padding: 0.8rem 1rem; gap: 0;
+        }
+        .fst {
+            flex: 1; display: flex; flex-direction: column; align-items: center;
+            gap: 0.35rem; opacity: 0.25; transition: opacity 0.3s, filter 0.3s;
+        }
+        .fst.active { opacity: 1; }
+        .fst.done   { opacity: 0.5; }
+        .fst.active .fring { border-color: var(--accent); box-shadow: 0 0 14px rgba(0,229,255,0.3); background: rgba(0,229,255,0.08); }
+        .fst.done   .fring { border-color: var(--green);  background: rgba(0,214,143,0.08); }
+        .fst.active .fring svg { color: var(--accent); }
+        .fst.done   .fring svg { color: var(--green); }
+        .fring {
+            width: 36px; height: 36px; border-radius: 50%;
+            border: 1.5px solid var(--border); background: var(--surface);
+            display: flex; align-items: center; justify-content: center;
+            transition: all 0.3s;
+        }
+        .fring svg { width: 15px; height: 15px; color: var(--dim); }
+        .flabel { font-size: 0.6rem; font-weight: 700; color: var(--muted); text-align: center; line-height: 1.35; letter-spacing: 0.02em; text-transform: uppercase; }
+        .fst.active .flabel { color: var(--text); }
+        .farrow { color: var(--dim); flex-shrink: 0; margin-bottom: 1.15rem; padding: 0 0.1rem; }
+        .farrow svg { width: 12px; height: 12px; }
+
+        /* ── RESULT ──────────────────────────────────────────────── */
+        .result-card { flex: 1; }
+
+        .empty-zone {
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            min-height: 260px; gap: 0.9rem; padding: 2rem;
+        }
+        .empty-shield {
+            width: 64px; height: 64px; border-radius: 16px;
+            background: var(--surface); border: 1px solid var(--border);
+            display: flex; align-items: center; justify-content: center; opacity: 0.5;
+        }
+        .empty-shield svg { width: 28px; height: 28px; color: var(--accent); }
+        .empty-h { font-size: 0.9rem; font-weight: 700; color: var(--muted); }
+        .empty-p { font-size: 0.72rem; color: var(--dim); text-align: center; max-width: 240px; line-height: 1.6; }
+
+        /* spinner */
+        .spin-zone {
+            display: none; flex-direction: column; align-items: center; justify-content: center;
+            min-height: 260px; gap: 1rem;
+        }
+        .spin-ring {
+            width: 44px; height: 44px; border-radius: 50%;
+            border: 2px solid var(--border-hi);
+            border-top-color: var(--accent);
+            animation: rotate 0.65s linear infinite;
+        }
+        @keyframes rotate { to { transform: rotate(360deg); } }
+        .spin-label { font-size: 0.75rem; color: var(--muted); }
+        .spin-sub   { font-size: 0.63rem; color: var(--dim); }
+
+        /* Keys grid */
+        .keys-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; padding: 1rem; }
+
+        .kcard {
+            background: var(--bg); border: 1px solid var(--border);
+            border-radius: 9px; overflow: hidden;
+            transition: border-color 0.2s, transform 0.2s;
+            animation: fadeUp 0.35s ease both;
+        }
+        .kcard:nth-child(1){animation-delay:.04s;}
+        .kcard:nth-child(2){animation-delay:.10s;}
+        .kcard:nth-child(3){animation-delay:.16s;}
+        .kcard:nth-child(4){animation-delay:.22s;}
+        .kcard:nth-child(5){animation-delay:.28s;}
+        @keyframes fadeUp { from{opacity:0;transform:translateY(12px);} to{opacity:1;transform:none;} }
+        .kcard:hover { border-color: var(--border-hi); transform: translateY(-2px); }
+
+        .kcard-top {
+            display: flex; align-items: center; justify-content: space-between;
+            padding: 0.65rem 0.85rem; border-bottom: 1px solid var(--border);
+            background: rgba(255,255,255,0.015);
+        }
+        .kcard-left { display: flex; align-items: center; gap: 0.55rem; }
+        .kbadge {
+            width: 28px; height: 28px; border-radius: 7px;
+            display: flex; align-items: center; justify-content: center;
+        }
+        .kbadge svg { width: 13px; height: 13px; }
+        .kb-master { background: rgba(255,183,77,0.1); border: 1px solid rgba(255,183,77,0.25); color: var(--amber); }
+        .kb-iv     { background: rgba(0,229,255,0.08); border: 1px solid rgba(0,229,255,0.25);  color: var(--accent); }
+        .kb-secret { background: rgba(0,214,143,0.08); border: 1px solid rgba(0,214,143,0.25);  color: var(--green); }
+        .kb-jwt    { background: rgba(206,147,216,0.1);border: 1px solid rgba(206,147,216,0.25);color: var(--purple); }
+        .kb-salt   { background: rgba(0,229,255,0.06); border: 1px solid rgba(0,229,255,0.15);  color: var(--accent); }
+        .kb-pwd    { background: rgba(255,82,82,0.1);  border: 1px solid rgba(255,82,82,0.35);  color: var(--red); }
+
+        .kcard-title { font-size: 0.79rem; font-weight: 700; }
+        .kcard-sub   { font-size: 0.64rem; color: var(--muted); margin-top: 1px; }
+
+        .kcard-actions { display: flex; gap: 0.3rem; }
+        .ibtn {
+            width: 24px; height: 24px; border-radius: 5px;
+            border: 1px solid var(--border); background: var(--surface);
+            cursor: pointer; display: flex; align-items: center; justify-content: center;
+            color: var(--muted); transition: all 0.18s;
+        }
+        .ibtn svg { width: 11px; height: 11px; }
+        .ibtn:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-dim); }
+        .ibtn.ok    { border-color: var(--green);  color: var(--green);  background: var(--green-dim);  }
+
+        .kcard-body { padding: 0.7rem 0.85rem; }
+        .kval {
+            font-family: 'Space Mono', monospace;
+            font-size: 0.66rem; line-height: 1.75; word-break: break-all; letter-spacing: 0.01em;
+        }
+        .kval.plain      { color: #ffca6e; }   /* plain = warm gold     */
+        .kval.plain.warn { color: #ff7b7b; font-weight: 700; } /* Jasypt pwd = red   */
+        .kval.enc        { color: #7eb8f7; }   /* ENC()  = soft blue    */
+
+        .kcard-foot {
+            padding: 0.4rem 0.85rem; border-top: 1px solid var(--border);
+            display: flex; align-items: center; gap: 0.35rem;
+        }
+        .ftag {
+            font-size: 0.55rem; font-weight: 700; padding: 1px 6px;
+            border-radius: 3px; text-transform: uppercase; letter-spacing: 0.06em;
+            font-family: 'Space Mono', monospace;
+        }
+        .ftag-plain  { background: rgba(255,183,77,0.08); color: var(--amber);  border: 1px solid rgba(255,183,77,0.2); }
+        .ftag-enc    { background: rgba(100,181,246,0.08);color: #64b5f6;       border: 1px solid rgba(100,181,246,0.2); }
+        .ftag-hkdf   { background: rgba(0,214,143,0.06);  color: var(--green);  border: 1px solid rgba(0,214,143,0.15); }
+        .ftag-iv     { background: var(--accent-dim);     color: var(--accent); border: 1px solid var(--accent-brd); }
+        .ftag-warn   { background: rgba(255,82,82,0.1);   color: var(--red);    border: 1px solid rgba(255,82,82,0.3); }
+
+        /* ── META BAR ────────────────────────────────────────────── */
+        .meta-bar {
+            display: none; align-items: center; gap: 1rem;
+            padding: 0.55rem 1rem; border-top: 1px solid var(--border);
+            font-size: 0.71rem; color: var(--muted); flex-wrap: wrap;
+            background: rgba(0,0,0,0.2);
+        }
+        .mitem { display: flex; align-items: center; gap: 0.35rem; }
+        .mitem svg { width: 11px; height: 11px; }
+        .mdiv { width: 1px; height: 12px; background: var(--border); }
+
+        .config-zone {
+            display: none;
+            margin: 0 1rem 1rem;
+            background: var(--bg);
+            border: 1px solid var(--border);
+            border-radius: 9px;
+            overflow: hidden;
+        }
+        .config-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.65rem;
+            padding: 0.6rem 0.8rem;
+            border-bottom: 1px solid var(--border);
+            background: rgba(255,255,255,0.015);
+        }
+        .config-title {
+            font-size: 0.73rem;
+            color: var(--muted);
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            font-weight: 700;
+        }
+        .config-body {
+            margin: 0;
+            padding: 0.8rem;
+            white-space: pre-wrap;
+            word-break: break-word;
+            font-family: 'Space Mono', monospace;
+            font-size: 0.67rem;
+            line-height: 1.75;
+            color: var(--text);
+            background: transparent;
+        }
+
+        /* ── LOG ─────────────────────────────────────────────────── */
+        .log-body {
+            padding: 0.65rem 0.9rem;
+            font-family: 'Space Mono', monospace;
+            font-size: 0.66rem; line-height: 1.85;
+            max-height: 120px; overflow-y: auto;
+            color: var(--muted);
+        }
+        .log-body::-webkit-scrollbar { width: 3px; }
+        .log-body::-webkit-scrollbar-thumb { background: var(--border-hi); border-radius: 2px; }
+        .ll { display: flex; gap: 0.8rem; }
+        .lt { color: var(--dim); flex-shrink: 0; }
+        .li { color: var(--accent); }
+        .lk { color: var(--green);  }
+        .lw { color: var(--amber);  }
+        .le { color: var(--red);    }
+
+        /* ── TOAST ───────────────────────────────────────────────── */
+        .toast {
+            position: fixed; bottom: 1.25rem; right: 1.25rem;
+            padding: 0.6rem 1rem; border-radius: 6px;
+            background: var(--panel); border: 1px solid var(--green);
+            color: var(--green); font-size: 0.72rem; font-weight: 600;
+            font-family: 'Space Mono', monospace;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+            transform: translateY(50px); opacity: 0;
+            transition: all 0.28s cubic-bezier(.34,1.56,.64,1);
+            z-index: 999; display: flex; align-items: center; gap: 0.5rem;
+        }
+        .toast svg { width: 13px; height: 13px; }
+        .toast.show { transform: translateY(0); opacity: 1; }
+
+        @media(max-width:900px) {
+            .app { grid-template-columns: 1fr; }
+            .keys-grid { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="app">
+
+    <!-- ══ HEADER ══ -->
+    <header class="header">
+        <div class="brand">
+            <div class="brand-logo">
+                <!-- Shield SVG -->
+                <svg class="shield-bg" viewBox="0 0 44 44" fill="currentColor">
+                    <path d="M22 3L5 10.5V22c0 9.6 7.3 18.5 17 21 9.7-2.5 17-11.4 17-21V10.5L22 3z"/>
+                </svg>
+                <div class="lock-icon">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+                        <rect x="5" y="11" width="14" height="10" rx="2" ry="2"/>
+                        <path d="M8 11V7a4 4 0 0 1 8 0v4"/>
+                    </svg>
+                </div>
+            </div>
+            <div>
+                <div class="brand-name">Enterprise <span>Security</span> Key Manager</div>
+                <div class="brand-sub">Cryptographic Key Generation · HKDF Derivation · Jasypt Encryption</div>
+            </div>
+        </div>
+        <div class="header-chips">
+            <div class="chip chip-green"><span class="dot"></span>API Online</div>
+            <div class="chip chip-cyan"><span class="dot"></span>Jasypt Active</div>
+            <div class="chip chip-amber" id="cipherChip">Cipher profile pending</div>
+        </div>
+    </header>
+
+    <!-- ══ SIDEBAR ══ -->
+    <aside class="sidebar">
+
+        <div class="card">
+            <div class="card-head">
+                <div class="card-head-icon"><i data-lucide="cpu" style="width:13px;height:13px;color:var(--accent);"></i></div>
+                <h2>Algorithm</h2>
+                <span class="count" id="algoCount">0</span>
+            </div>
+            <div class="algo-scroll" id="algoList">
+                <div style="padding:1.5rem;color:var(--muted);font-size:0.72rem;">Loading…</div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-head">
+                <div class="card-head-icon"><i data-lucide="info" style="width:13px;height:13px;color:var(--accent);"></i></div>
+                <h2>Selected Details</h2>
+            </div>
+            <div class="detail-grid" id="detailGrid">
+                <div class="drow"><span class="drow-label">Algorithm</span><span class="drow-val">—</span></div>
+                <div class="drow"><span class="drow-label">JCA Name</span><span class="drow-val">—</span></div>
+                <div class="drow"><span class="drow-label">Key Length</span><span class="drow-val">—</span></div>
+                <div class="drow"><span class="drow-label">IV Length</span><span class="drow-val">12 bytes (AES-GCM)</span></div>
+                <div class="drow"><span class="drow-label">KDF</span><span class="drow-val">HKDF-SHA256</span></div>
+                <div class="drow"><span class="drow-label">Iterations</span><span class="drow-val">310,000</span></div>
+            </div>
+        </div>
+
+    </aside>
+
+    <!-- ══ MAIN ══ -->
+    <div class="main-col">
+
+        <!-- Toolbar + Flow -->
+        <div class="card">
+            <div class="toolbar">
+                <select id="envSelect" class="env-select" onchange="onEnvironmentChange(this.value)">
+                    <option value="dev">DEV</option>
+                    <option value="stage">STAGE</option>
+                    <option value="prod">PROD</option>
+                </select>
+                <div id="envAlgoNote" class="env-algo-note">Env Profile: Development | Cipher: AES/GCM/NoPadding</div>
+                <button class="btn btn-primary" id="genBtn" onclick="generateKeys()">
+                    <i data-lucide="zap" style="width:14px;height:14px;"></i> Generate Keys
+                </button>
+                <button class="btn btn-ghost" id="rotBtn" onclick="rotateKeys()">
+                    <i data-lucide="refresh-cw" style="width:14px;height:14px;"></i> Rotate
+                </button>
+                <div class="sep"></div>
+                <button class="btn btn-ghost" onclick="copyAll()">
+                    <i data-lucide="copy" style="width:14px;height:14px;"></i> Copy All
+                </button>
+                <button class="btn btn-green" id="dlBtn" onclick="downloadProps()" disabled title="Generate keys first">
+                    <i data-lucide="download" style="width:14px;height:14px;"></i> Download .properties
+                </button>
+                <button class="btn btn-ghost" onclick="openGuide()" title="Open professional usage guide (PDF-ready)">
+                    <i data-lucide="book-open" style="width:14px;height:14px;"></i> Usage Guide
+                </button>
+                <div class="sep"></div>
+                <button class="btn btn-red" onclick="clearAll()">
+                    <i data-lucide="trash-2" style="width:14px;height:14px;"></i> Clear
+                </button>
+            </div>
+            <div class="flow-wrap">
+                <div class="flow-bar">
+                    <div class="fst active" id="f0">
+                        <div class="fring"><i data-lucide="list-checks" style="width:15px;height:15px;"></i></div>
+                        <div class="flabel">Select<br>Algo</div>
+                    </div>
+                    <div class="farrow"><i data-lucide="chevron-right" style="width:12px;height:12px;"></i></div>
+                    <div class="fst" id="f1">
+                        <div class="fring"><i data-lucide="key" style="width:15px;height:15px;"></i></div>
+                        <div class="flabel">Master<br>Key</div>
+                    </div>
+                    <div class="farrow"><i data-lucide="chevron-right" style="width:12px;height:12px;"></i></div>
+                    <div class="fst" id="f2">
+                        <div class="fring"><i data-lucide="aperture" style="width:15px;height:15px;"></i></div>
+                        <div class="flabel">12-byte<br>IV</div>
+                    </div>
+                    <div class="farrow"><i data-lucide="chevron-right" style="width:12px;height:12px;"></i></div>
+                    <div class="fst" id="f3">
+                        <div class="fring"><i data-lucide="droplets" style="width:15px;height:15px;"></i></div>
+                        <div class="flabel">32-byte<br>Salt</div>
+                    </div>
+                    <div class="farrow"><i data-lucide="chevron-right" style="width:12px;height:12px;"></i></div>
+                    <div class="fst" id="f4">
+                        <div class="fring"><i data-lucide="git-merge" style="width:15px;height:15px;"></i></div>
+                        <div class="flabel">HKDF<br>Derive</div>
+                    </div>
+                    <div class="farrow"><i data-lucide="chevron-right" style="width:12px;height:12px;"></i></div>
+                    <div class="fst" id="f5">
+                        <div class="fring"><i data-lucide="lock" style="width:15px;height:15px;"></i></div>
+                        <div class="flabel">Jasypt<br>ENC()</div>
+                    </div>
+                    <div class="farrow"><i data-lucide="chevron-right" style="width:12px;height:12px;"></i></div>
+                    <div class="fst" id="f6">
+                        <div class="fring"><i data-lucide="shield-check" style="width:15px;height:15px;"></i></div>
+                        <div class="flabel">Done</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Results -->
+        <div class="card result-card">
+            <div class="card-head">
+                <div class="card-head-icon"><i data-lucide="key-square" style="width:13px;height:13px;color:var(--accent);"></i></div>
+                <h2>Generated Keys</h2>
+                <span class="count" style="margin-left:auto" id="resultInfo">—</span>
+            </div>
+
+            <div id="emptyZone" class="empty-zone">
+                <div class="empty-shield"><i data-lucide="shield" style="width:28px;height:28px;color:var(--accent);"></i></div>
+                <div class="empty-h">Awaiting generation</div>
+                <div class="empty-p">Pick an algorithm on the left, then hit <strong>Generate Keys</strong></div>
+            </div>
+
+            <div id="spinZone" class="spin-zone">
+                <div class="spin-ring"></div>
+                <div class="spin-label" id="spinLabel">Generating…</div>
+                <div class="spin-sub" id="spinSub">Initialising SecureRandom.getInstanceStrong()…</div>
+            </div>
+
+            <div id="keysGrid" class="keys-grid" style="display:none"></div>
+            <div id="metaBar" class="meta-bar"></div>
+            <div id="configZone" class="config-zone">
+                <div class="config-head">
+                    <div class="config-title">Copy-ready configuration snippet</div>
+                    <button class="btn btn-ghost" style="padding:0.35rem 0.75rem;font-size:0.65rem;" onclick="copyConfigSnippet()">
+                        <i data-lucide="copy" style="width:12px;height:12px;"></i> Copy Config
+                    </button>
+                </div>
+                <pre id="configBody" class="config-body"></pre>
+            </div>
+        </div>
+
+        <!-- Log console -->
+        <div class="card">
+            <div class="card-head">
+                <div class="card-head-icon"><i data-lucide="terminal" style="width:13px;height:13px;color:var(--accent);"></i></div>
+                <h2>Activity Log</h2>
+            </div>
+            <div class="log-body" id="logBody"></div>
+        </div>
+
+    </div>
+</div>
+
+<div class="toast" id="toast">
+    <i data-lucide="check-circle-2" style="width:13px;height:13px;"></i>
+    <span id="toastMsg">Done</span>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    lucide.createIcons();
+    log('i', 'Application started. Awaiting key generation.');
+    init();
+});
+
+let algos = [], selected = null, store = null;
+let selectedEnv = 'dev';
+
+const ENV_PROFILES = {
+    dev: {
+        label: 'Development',
+        cipherLabel: 'AES/GCM/NoPadding',
+        cipherHint: 'Default local/testing profile',
+        cipherOptions: ['AES/GCM/NoPadding'],
+        jwtSigningOptions: ['HS256', 'HS384', 'HS512'],
+        jasyptOptions: ['PBEWITHHMACSHA512ANDAES_256'],
+        recommendedCipher: 'AES/GCM/NoPadding',
+        recommendedJwt: 'HS512',
+        recommendedJasypt: 'PBEWITHHMACSHA512ANDAES_256',
+        avoid: 'Do not use ECB mode, static IVs, MD5/SHA1, or DES-based schemes.'
+    },
+    stage: {
+        label: 'Staging',
+        cipherLabel: 'AES/GCM/NoPadding',
+        cipherHint: 'Mirror integration environment',
+        cipherOptions: ['AES/GCM/NoPadding'],
+        jwtSigningOptions: ['HS256', 'HS384', 'HS512'],
+        jasyptOptions: ['PBEWITHHMACSHA512ANDAES_256'],
+        recommendedCipher: 'AES/GCM/NoPadding',
+        recommendedJwt: 'HS512',
+        recommendedJasypt: 'PBEWITHHMACSHA512ANDAES_256',
+        avoid: 'Do not use ECB mode, static IVs, MD5/SHA1, or DES-based schemes.'
+    },
+    prod: {
+        label: 'Production',
+        cipherLabel: 'Application-defined cipher profile',
+        cipherHint: 'Use your production-approved cipher/mode',
+        cipherOptions: ['Application-defined cipher profile (approved by security team)'],
+        jwtSigningOptions: ['HS256', 'HS384', 'HS512'],
+        jasyptOptions: ['PBEWITHHMACSHA512ANDAES_256'],
+        recommendedCipher: 'AES/GCM/NoPadding (or approved enterprise AEAD profile)',
+        recommendedJwt: 'HS512',
+        recommendedJasypt: 'PBEWITHHMACSHA512ANDAES_256',
+        avoid: 'Do not deploy with weak/default crypto profiles or plaintext secret storage.'
+    }
+};
+
+function formatAlgoList(items) {
+    return (items && items.length > 0) ? items.join(', ') : 'N/A';
+}
+
+function envProfile() {
+    return ENV_PROFILES[selectedEnv] || ENV_PROFILES.dev;
+}
+
+function refreshEnvIndicators() {
+    const profile = envProfile();
+    const chip = document.getElementById('cipherChip');
+    if (chip) chip.textContent = `${profile.label.toUpperCase()} · ${profile.cipherLabel} · HKDF-SHA256`;
+    const envAlgoNote = document.getElementById('envAlgoNote');
+    if (envAlgoNote) {
+        envAlgoNote.textContent = `Env Profile: ${profile.label} | Cipher: ${profile.cipherLabel}`;
+    }
+}
+
+function onEnvironmentChange(value) {
+    selectedEnv = value || 'dev';
+    refreshEnvIndicators();
+    renderList();
+    renderDetail();
+    if (store) renderKeys(store);
+    log('i', `Environment selected: ${envProfile().label} (${envProfile().cipherLabel})`);
+}
+
+async function init() {
+    try {
+        const r = await fetch('/api/security/algorithms');
+        algos = await r.json();
+        renderList();
+        const def = algos.find(a => a.name === 'AES_256') || algos[0];
+        if (def) pick(def.name);
+        const envSelect = document.getElementById('envSelect');
+        if (envSelect) selectedEnv = envSelect.value;
+        refreshEnvIndicators();
+        document.getElementById('algoCount').textContent = algos.length;
+        log('i', `Loaded ${algos.length} algorithms.`);
+    } catch(e) {
+        document.getElementById('algoList').innerHTML = '<div style="padding:1rem;color:var(--red);font-size:0.72rem;">Failed to load algorithms</div>';
+        log('e', 'Failed to load algorithms: ' + e.message);
+    }
+}
+
+const catIcon  = { Symmetric:'shield', HMAC:'fingerprint', KDF:'git-branch', Asymmetric:'key-round' };
+const catClass = { Symmetric:'sym', HMAC:'hmac', KDF:'kdf', Asymmetric:'asym' };
+
+function renderList() {
+    const profile = envProfile();
+    let h = '';
+    h += `<div class="cat-head"><i data-lucide="shield" style="width:9px;height:9px;"></i>${profile.label} · ${profile.cipherLabel}</div>`;
+    algos.forEach(a => {
+        h += `<div class="algo-row" id="ar-${a.name}" onclick="pick('${a.name}')">
+            <div class="algo-icon sym-icon"><i data-lucide="shield" style="width:13px;height:13px;"></i></div>
+            <div class="algo-info">
+                <div class="algo-name">${a.displayName}</div>
+                <div class="algo-hint">${a.description}</div>
+            </div>
+            <span class="algo-pill pill-sym">${a.keyLengthBits}b</span>
+        </div>`;
+    });
+    document.getElementById('algoList').innerHTML = h;
+    lucide.createIcons();
+}
+
+function pick(name) {
+    selected = algos.find(a => a.name === name);
+    document.querySelectorAll('.algo-row').forEach(el => el.classList.remove('sel'));
+    const el = document.getElementById('ar-' + name);
+    if (el) { el.classList.add('sel'); el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+    renderDetail();
+    log('i', `Algorithm selected: ${selected.displayName} (${selected.keyLengthBits}-bit master key)`);
+}
+
+function renderDetail() {
+    if (!selected) return;
+    const profile = envProfile();
+    document.getElementById('detailGrid').innerHTML = `
+        <div class="drow"><span class="drow-label">Variant</span><span class="drow-val hl">${selected.displayName}</span></div>
+        <div class="drow"><span class="drow-label">Environment</span><span class="drow-val">${profile.label}</span></div>
+        <div class="drow"><span class="drow-label">Cipher Profile</span><span class="drow-val">${profile.cipherLabel}</span></div>
+        <div class="drow"><span class="drow-label">Recommended</span><span class="drow-val">Cipher: ${profile.recommendedCipher} | JWT: ${profile.recommendedJwt} | Jasypt: ${profile.recommendedJasypt}</span></div>
+        <div class="drow"><span class="drow-label">Cipher Options</span><span class="drow-val">${formatAlgoList(profile.cipherOptions)}</span></div>
+        <div class="drow"><span class="drow-label">JWT Options</span><span class="drow-val">${formatAlgoList(profile.jwtSigningOptions)}</span></div>
+        <div class="drow"><span class="drow-label">Jasypt Options</span><span class="drow-val">${formatAlgoList(profile.jasyptOptions)}</span></div>
+        <div class="drow"><span class="drow-label">Selected Key Size</span><span class="drow-val">${selected.keyLengthBits} bits</span></div>
+        <div class="drow"><span class="drow-label">IV</span><span class="drow-val">12 bytes · random · ENC()${selectedEnv === 'prod' ? ' (generator output only)' : ''}</span></div>
+        <div class="drow"><span class="drow-label">KDF</span><span class="drow-val">HKDF-SHA256</span></div>
+        <div class="drow"><span class="drow-label">Derived Keys</span><span class="drow-val">Jasypt ENC()</span></div>
+        <div class="drow"><span class="drow-label">Profile Hint</span><span class="drow-val">${profile.cipherHint}</span></div>
+    `;
+    lucide.createIcons();
+}
+
+async function generateKeys() { await call('/api/security/generate-keys', 'Generating keys…'); }
+async function rotateKeys()   { await call('/api/security/rotate-keys',   'Rotating keys…');   }
+
+async function call(url, label) {
+    if (!selected) { toast('Select an algorithm first', false); return; }
+    setLoad(true, label);
+    resetFlow();
+    log('i', `${label} [${selected.displayName}]`);
+    const fp = animFlow();
+    try {
+        const r = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type':'application/json', 'Accept':'application/json' },
+            body: JSON.stringify({ algorithm: selected.name })
+        });
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        store = await r.json();
+        await fp;
+        renderKeys(store);
+        log('k', `Keys ready · ${selected.displayName} · IV=12B · Derived=ENC()`);
+    } catch(e) {
+        await fp;
+        showErr(e.message);
+        log('e', 'Error: ' + e.message);
+    } finally {
+        setLoad(false, label);
+    }
+}
+
+// Step labels match the real backend stages
+const FLOW_IDS   = ['f1','f2','f3','f4','f5','f6'];
+async function animFlow() {
+    const profile = envProfile();
+    const flowLabels = [
+        'Generating internal root bytes via SecureRandom.getInstanceStrong()…',
+        `Generating 12-byte random IV for ${profile.cipherLabel}…`,
+        'Generating 32-byte random salt…',
+        'Deriving secretKey + jwtSecret via HKDF-SHA256…',
+        'Encrypting derived keys with Jasypt (PBEWITHHMACSHA512ANDAES_256)…',
+        'All keys ready.'
+    ];
+    for (let i = 0; i < FLOW_IDS.length; i++) {
+        await sleep(800);           // 800 ms per step so each stage is clearly visible
+        document.getElementById(FLOW_IDS[i]).classList.add('active');
+        // Update spinner sub-text to describe what's happening at this step
+        const sub = document.getElementById('spinSub');
+        if (sub) sub.textContent = flowLabels[i];
+        log('i', flowLabels[i]);
+    }
+    await sleep(600);
+    FLOW_IDS.forEach(id => {
+        const el = document.getElementById(id);
+        el.classList.remove('active');
+        el.classList.add('done');
+    });
+}
+function resetFlow() { FLOW_IDS.forEach(id => document.getElementById(id).classList.remove('active','done')); }
+
+// Key definitions — jasyptPassword first so user sees it immediately
+const keyDefs = [
+    { f:'jasyptPassword', label:'Jasypt Password',  sub:'Auto-generated · used for ENC() · store securely',
+      klass:'kb-pwd',    icon:'key-round',    valCls:'plain warn',
+      tags:['ftag-warn|AUTO-GENERATED', 'ftag-plain|PLAIN — STORE SAFELY'] },
+    { f:'iv',        label:'IV (AES-GCM)', sub:'12-byte · random · AES/GCM/NoPadding',
+      klass:'kb-iv',     icon:'aperture',       valCls:'enc',
+      tags:['ftag-enc|Jasypt ENC', 'ftag-iv|12 bytes'] },
+    { f:'secretKey', label:'Secret Key',  sub:'256-bit · HKDF-derived · AES-256',
+      klass:'kb-secret', icon:'shield',         valCls:'enc',
+      tags:['ftag-enc|Jasypt ENC', 'ftag-hkdf|HKDF-SHA256'] },
+    { f:'jwtSecret', label:'JWT Secret',  sub:'512-bit · HKDF-derived · HS512',
+      klass:'kb-jwt',    icon:'badge-check',    valCls:'enc',
+      tags:['ftag-enc|Jasypt ENC', 'ftag-hkdf|HKDF-SHA256'] },
+    { f:'salt',      label:'Salt',         sub:'256-bit · HKDF context material',
+      klass:'kb-salt',   icon:'droplets',       valCls:'enc',
+      tags:['ftag-enc|Jasypt ENC', 'ftag-hkdf|HKDF-SHA256'] },
+];
+
+function getConfigValue(key, fallback = '') {
+    return store?.configProperties?.[key] || fallback;
+}
+
+function buildConfigSnippet() {
+    const jasyptAlgorithm = getConfigValue('jasypt.encryptor.algorithm', store?.jasyptAlgorithm || 'PBEWITHHMACSHA512ANDAES_256');
+    const ivGenerator = getConfigValue('jasypt.encryptor.iv-generator-classname', store?.jasyptIvGeneratorClassname || 'org.jasypt.iv.RandomIvGenerator');
+    const saltGenerator = getConfigValue('jasypt.encryptor.salt-generator-classname', 'org.jasypt.salt.RandomSaltGenerator');
+    const iterations = getConfigValue('jasypt.encryptor.key-obtention-iterations', '1000');
+    const jwtAlgorithm = getConfigValue('security.jwt.signing-algorithm', store?.jwtSigningAlgorithm || 'HS512');
+
+    return [
+        '# --- Non-secret crypto configuration ---',
+        `jasypt.encryptor.algorithm=${jasyptAlgorithm}`,
+        `jasypt.encryptor.iv-generator-classname=${ivGenerator}`,
+        `jasypt.encryptor.salt-generator-classname=${saltGenerator}`,
+        `jasypt.encryptor.key-obtention-iterations=${iterations}`,
+        `security.jwt.signing-algorithm=${jwtAlgorithm}`,
+    ].join('\n');
+}
+
+function copyConfigSnippet() {
+    if (!store) { toast('Generate keys first', false); return; }
+    navigator.clipboard.writeText(buildConfigSnippet()).then(() => {
+        toast('Config snippet copied!', true);
+        log('i', 'Copied non-secret crypto configuration snippet.');
+    });
+}
+
+function renderKeys(data) {
+    hide('spinZone'); hide('emptyZone');
+    const profile = envProfile();
+    const bits = selected.keyLengthBits;
+    const g = document.getElementById('keysGrid');
+    g.innerHTML = keyDefs.map(k => `
+        <div class="kcard">
+            <div class="kcard-top">
+                <div class="kcard-left">
+                    <div class="kbadge ${k.klass}"><i data-lucide="${k.icon}" style="width:13px;height:13px;"></i></div>
+                    <div>
+                        <div class="kcard-title">${k.label}</div>
+                        <div class="kcard-sub">${k.f === 'iv' ? `12-byte · random · ${profile.cipherLabel}` : k.sub}</div>
+                    </div>
+                </div>
+                <div class="kcard-actions">
+                    <button class="ibtn" id="cb-${k.f}" title="Copy" onclick="copyField('${k.f}',this)">
+                        <i data-lucide="copy" style="width:11px;height:11px;"></i>
+                    </button>
+                </div>
+            </div>
+            <div class="kcard-body">
+                <div class="kval ${k.valCls}" id="kv-${k.f}">${esc(data[k.f])}</div>
+            </div>
+            <div class="kcard-foot">
+                ${k.tags.map(t => { const [cls,txt] = t.split('|'); return `<span class="ftag ${cls}">${txt}</span>`; }).join('')}
+            </div>
+        </div>
+    `).join('');
+    show('keysGrid', 'grid');
+
+    // Meta
+    const mb = document.getElementById('metaBar');
+    mb.innerHTML = `
+        <div class="mitem"><i data-lucide="cpu" style="width:11px;height:11px;"></i>${selected.displayName}</div>
+        <div class="mdiv"></div>
+        <div class="mitem"><i data-lucide="layers" style="width:11px;height:11px;"></i>${profile.label}</div>
+        <div class="mdiv"></div>
+        <div class="mitem"><i data-lucide="clock" style="width:11px;height:11px;"></i>${new Date().toLocaleTimeString()}</div>
+        <div class="mdiv"></div>
+        <div class="mitem"><i data-lucide="key" style="width:11px;height:11px;"></i>Key profile: ${bits}-bit selected</div>
+        <div class="mdiv"></div>
+        <div class="mitem" style="color:var(--accent)"><i data-lucide="aperture" style="width:11px;height:11px;"></i>IV: ENC()</div>
+        <div class="mdiv"></div>
+        <div class="mitem" style="color:var(--green)"><i data-lucide="lock" style="width:11px;height:11px;"></i>Jasypt: ${esc(getConfigValue('jasypt.encryptor.algorithm', data.jasyptAlgorithm || 'N/A'))}</div>
+        <div class="mdiv"></div>
+        <div class="mitem" style="color:var(--purple)"><i data-lucide="badge-check" style="width:11px;height:11px;"></i>JWT: ${esc(getConfigValue('security.jwt.signing-algorithm', data.jwtSigningAlgorithm || 'N/A'))}</div>
+        <div style="flex:1"></div>
+        <div class="mitem" style="color:var(--muted)"><i data-lucide="shield-check" style="width:11px;height:11px;"></i>SecureRandom.getInstanceStrong()</div>
+    `;
+    mb.style.display = 'flex';
+
+    const configBody = document.getElementById('configBody');
+    configBody.textContent = buildConfigSnippet();
+    show('configZone', 'block');
+
+    document.getElementById('resultInfo').textContent = `${selected.displayName} · 6 keys + config`;
+    document.getElementById('dlBtn').disabled = false;
+    lucide.createIcons();
+}
+
+function copyField(field, btn) {
+    const v = store?.[field]; if (!v) return;
+    navigator.clipboard.writeText(v).then(() => {
+        btn.classList.add('ok');
+        btn.innerHTML = '<i data-lucide="check" style="width:11px;height:11px;"></i>';
+        lucide.createIcons();
+        toast(`${field} copied!`, true);
+        log('i', `Copied ${field} to clipboard`);
+        setTimeout(() => { btn.classList.remove('ok'); btn.innerHTML = '<i data-lucide="copy" style="width:11px;height:11px;"></i>'; lucide.createIcons(); }, 2000);
+    });
+}
+
+function copyAll() {
+    if (!store) { toast('No keys yet', false); return; }
+    const t = buildPropsContent();
+    navigator.clipboard.writeText(t).then(() => { toast('All keys copied as properties!', true); log('k', 'All keys copied to clipboard.'); });
+}
+
+function buildPropsContent() {
+    const now = new Date();
+    const profile = envProfile();
+    const jasyptAlgorithm = getConfigValue('jasypt.encryptor.algorithm', store?.jasyptAlgorithm || 'PBEWITHHMACSHA512ANDAES_256');
+    const ivGenerator = getConfigValue('jasypt.encryptor.iv-generator-classname', store?.jasyptIvGeneratorClassname || 'org.jasypt.iv.RandomIvGenerator');
+    const saltGenerator = getConfigValue('jasypt.encryptor.salt-generator-classname', 'org.jasypt.salt.RandomSaltGenerator');
+    const iterations = getConfigValue('jasypt.encryptor.key-obtention-iterations', '1000');
+    const jwtAlgorithm = getConfigValue('security.jwt.signing-algorithm', store?.jwtSigningAlgorithm || 'HS512');
+
+    return [
+        `# ============================================================`,
+        `# encryption.properties`,
+        `# Generated by Enterprise Security Key Manager`,
+        `# Algorithm : ${selected.displayName} (${selected.jcaName})`,
+        `# Environment: ${profile.label} (${selectedEnv})`,
+        `# Cipher profile: ${profile.cipherLabel}`,
+        `# Generated : ${now.toISOString()}`,
+        `# ============================================================`,
+        `#`,
+        `# ⚠️  WARNING: ALL items in this file are sensitive!`,
+        `# Store in a secure vault — NEVER commit to VCS!`,
+        `#`,
+        `# --- Jasypt Encryptor Password (used to produce all ENC() values) ---`,
+        `# Pass at runtime:  -Djasypt.encryptor.password=<value below>`,
+        `# original password: <value below>`,
+        `jasypt.encryptor.password=${store.jasyptPassword}`,
+        `jasypt.encryptor.algorithm=${jasyptAlgorithm}`,
+        `jasypt.encryptor.iv-generator-classname=${ivGenerator}`,
+        `jasypt.encryptor.salt-generator-classname=${saltGenerator}`,
+        `jasypt.encryptor.key-obtention-iterations=${iterations}`,
+        `security.profile.environment=${selectedEnv}`,
+        `security.profile.cipher=${profile.cipherLabel}`,
+        `#`,
+        `# --- Encrypted keys (Jasypt ENC — safe in Spring application.properties) ---`,
+        `security.iv=${store.iv}`,
+        `security.secretKey=${store.secretKey}`,
+        `security.jwtSecret=${store.jwtSecret}`,
+        `security.salt=${store.salt}`,
+        `security.jwt.signing-algorithm=${jwtAlgorithm}`,
+    ].join('\n');
+}
+
+function downloadProps() {
+    if (!store) { toast('Generate keys first', false); return; }
+    const content = buildPropsContent();
+    const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+    const url  = URL.createObjectURL(blob);
+    const a    = document.createElement('a');
+    a.href     = url;
+    a.download = `encryption-${selectedEnv}.properties`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    toast('Downloaded encryption.properties!', true);
+    log('k', 'Downloaded encryption.properties · ' + selected.displayName);
+}
+
+function clearAll() {
+    hide('keysGrid'); hide('metaBar'); hide('configZone');
+    document.getElementById('keysGrid').innerHTML = '';
+    document.getElementById('metaBar').innerHTML = '';
+    document.getElementById('configBody').textContent = '';
+    show('emptyZone', 'flex');
+    document.getElementById('resultInfo').textContent = '—';
+    document.getElementById('dlBtn').disabled = true;
+    resetFlow(); store = null;
+    log('w', 'Keys cleared from view.');
+}
+
+function showErr(msg) {
+    hide('spinZone');
+    const e = document.getElementById('emptyZone');
+    show('emptyZone', 'flex');
+    e.innerHTML = `
+        <div class="empty-shield" style="border-color:rgba(255,82,82,0.3)">
+            <i data-lucide="alert-triangle" style="width:28px;height:28px;color:var(--red);"></i>
+        </div>
+        <div class="empty-h" style="color:var(--red)">Generation Failed</div>
+        <div class="empty-p">${msg}</div>
+    `;
+    lucide.createIcons();
+}
+
+function setLoad(on, label) {
+    const g=document.getElementById('genBtn'), r=document.getElementById('rotBtn');
+    if (on) {
+        hide('emptyZone'); hide('keysGrid'); hide('metaBar'); hide('configZone');
+        document.getElementById('spinLabel').textContent = label;
+        show('spinZone', 'flex');
+        g.disabled = r.disabled = true;
+    } else {
+        hide('spinZone');
+        g.disabled = r.disabled = false;
+    }
+}
+
+function log(level, msg) {
+    const b = document.getElementById('logBody');
+    const cls = {i:'li',k:'lk',w:'lw',e:'le'}[level]||'li';
+    const lbl = {i:'INFO ',k:'OK   ',w:'WARN ',e:'ERROR'}[level]||'INFO ';
+    const d = document.createElement('div');
+    d.className = 'll';
+    d.innerHTML = `<span class="lt">${ts()}</span><span class="${cls}">${lbl}</span><span>${msg}</span>`;
+    b.appendChild(d);
+    b.scrollTop = b.scrollHeight;
+}
+
+function toast(msg, ok = true) {
+    const t = document.getElementById('toast'), lbl = document.getElementById('toastMsg');
+    lbl.textContent = msg;
+    t.style.borderColor = ok ? 'var(--green)' : 'var(--amber)';
+    t.style.color       = ok ? 'var(--green)' : 'var(--amber)';
+    t.classList.add('show');
+    setTimeout(() => t.classList.remove('show'), 2500);
+}
+
+function show(id, d='block') { document.getElementById(id).style.display = d; }
+function hide(id)            { document.getElementById(id).style.display = 'none'; }
+function sleep(ms)           { return new Promise(r => setTimeout(r, ms)); }
+function esc(s)              { return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function ts() {
+    const d=new Date();
+    return [d.getHours(),d.getMinutes(),d.getSeconds()].map(n=>String(n).padStart(2,'0')).join(':');
+}
+function openGuide() {
+    const algo   = selected ? selected.displayName   : 'AES-256-GCM';
+    const bits   = selected ? selected.keyLengthBits  : 256;
+    const jca    = envProfile().cipherLabel;
+    const now    = new Date().toLocaleDateString('en-IN', { year:'numeric', month:'long', day:'numeric' });
+    const jasyptAlgorithm = getConfigValue('jasypt.encryptor.algorithm', store?.jasyptAlgorithm || 'PBEWITHHMACSHA512ANDAES_256');
+    const jasyptIvGenerator = getConfigValue('jasypt.encryptor.iv-generator-classname', store?.jasyptIvGeneratorClassname || 'org.jasypt.iv.RandomIvGenerator');
+    const jasyptSaltGenerator = getConfigValue('jasypt.encryptor.salt-generator-classname', 'org.jasypt.salt.RandomSaltGenerator');
+    const jasyptIterations = getConfigValue('jasypt.encryptor.key-obtention-iterations', '1000');
+    const jwtAlgorithm = getConfigValue('security.jwt.signing-algorithm', store?.jwtSigningAlgorithm || 'HS512');
+    const selectedProfile = envProfile();
+    const algorithmsByEnvironmentSection = Object.values(ENV_PROFILES).map((profile) => `
+  <tr>
+    <td><strong>${profile.label}</strong></td>
+    <td>${esc(formatAlgoList(profile.cipherOptions))}</td>
+    <td>${esc(formatAlgoList(profile.jwtSigningOptions))}</td>
+    <td>${esc(formatAlgoList(profile.jasyptOptions))}</td>
+  </tr>`).join('');
+
+    const keySection = store ? `
+        <div class="key-box">
+            <div class="key-row warn"><span class="kl">🔑 Jasypt Password (jasypt.encryptor.password)</span><code>${esc(store.jasyptPassword)}</code></div>
+            <div class="key-row enc"><span class="kl">🔒 IV (security.iv)</span><code>${esc(store.iv)}</code></div>
+            <div class="key-row enc"><span class="kl">🔒 Secret Key (security.secretKey)</span><code>${esc(store.secretKey)}</code></div>
+            <div class="key-row enc"><span class="kl">🔒 JWT Secret (security.jwtSecret)</span><code>${esc(store.jwtSecret)}</code></div>
+            <div class="key-row enc"><span class="kl">🔒 Salt (security.salt)</span><code>${esc(store.salt)}</code></div>
+        </div>
+        <p class="warn-box">⚠️ <strong>NEVER commit this page or the .properties file to version control.</strong> Store the Jasypt password separately in a secrets manager (AWS Secrets Manager / HashiCorp Vault / Azure Key Vault).</p>` : `<p style="color:#888;font-style:italic">Generate keys first to see your personalised key snapshot here.</p>`;
+
+    const html = `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Enterprise Security Key Manager — Professional Usage Guide</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600;700;800&family=Space+Mono&display=swap" rel="stylesheet">
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:'Space Grotesk',sans-serif;font-size:13.5px;color:#1a2236;background:#fff;line-height:1.75;padding:0 0 60px}
+  @media print{body{padding:0}  .no-print{display:none} a{color:inherit}}
+
+  .cover{background:linear-gradient(135deg,#0b0f18 60%,#0e2040);color:#fff;padding:56px 60px 40px;page-break-after:always}
+  .cover h1{font-size:2rem;font-weight:800;color:#00e5ff;margin-bottom:8px}
+  .cover h2{font-size:1rem;font-weight:500;color:#7eb8f7;margin-bottom:24px}
+  .cover .meta{font-family:'Space Mono',monospace;font-size:0.72rem;color:#5a7299;display:flex;gap:2rem;flex-wrap:wrap}
+  .cover .chip{background:rgba(0,229,255,0.1);border:1px solid rgba(0,229,255,0.25);color:#00e5ff;padding:3px 10px;border-radius:4px;font-size:0.68rem}
+
+  .page{padding:40px 60px;max-width:960px;margin:0 auto}
+  h2.sec{font-size:1.1rem;font-weight:800;color:#0b0f18;border-left:4px solid #00e5ff;padding-left:12px;margin:36px 0 12px}
+  h3{font-size:0.88rem;font-weight:700;color:#1a2236;margin:20px 0 8px}
+  p{margin-bottom:10px;color:#2a3a55}
+  ul,ol{padding-left:20px;margin-bottom:10px;color:#2a3a55}
+  li{margin-bottom:5px}
+
+  code,pre{font-family:'Space Mono',monospace;font-size:0.72rem}
+  pre{background:#0b0f18;color:#e2eaf6;padding:14px 18px;border-radius:8px;overflow-x:auto;margin:10px 0 18px;border-left:3px solid #00e5ff}
+  pre .c{color:#5a7299}
+  pre .k{color:#00e5ff}
+  pre .s{color:#ffca6e}
+  pre .kw{color:#ce93d8}
+  pre .g{color:#00d68f}
+  pre .r{color:#ff7b7b}
+
+  .key-box{background:#f8faff;border:1px solid #d0daf0;border-radius:10px;overflow:hidden;margin:14px 0 20px}
+  .key-row{padding:10px 14px;border-bottom:1px solid #e8edf8;display:flex;flex-direction:column;gap:4px}
+  .key-row:last-child{border:none}
+  .key-row.warn{background:#fff5f5}.key-row.plain{background:#fffbf0}.key-row.enc{background:#f5fff9}
+  .kl{font-weight:700;font-size:0.7rem;color:#5a7299;margin-bottom:2px}
+  .key-row code{font-size:0.63rem;color:#0b0f18;word-break:break-all;background:#eef2ff;padding:4px 8px;border-radius:4px}
+  .key-row.warn code{background:#fff0f0;color:#cc2200}
+  .key-row.enc  code{color:#0d5c3a}
+
+  .warn-box{background:#fff3cd;border:1px solid #ffc107;border-radius:6px;padding:10px 14px;font-size:0.78rem;color:#7c5f00;margin:10px 0}
+  .info-box{background:#e8f4fd;border:1px solid #90caf9;border-radius:6px;padding:10px 14px;font-size:0.78rem;color:#0d3c5f;margin:10px 0}
+  .ok-box  {background:#e8fdf3;border:1px solid #69d1a2;border-radius:6px;padding:10px 14px;font-size:0.78rem;color:#0a3d26;margin:10px 0}
+
+  table{width:100%;border-collapse:collapse;margin:10px 0 18px;font-size:0.78rem}
+  th{background:#0b0f18;color:#00e5ff;padding:8px 12px;text-align:left;font-weight:700}
+  td{padding:8px 12px;border-bottom:1px solid #e0e8f0;color:#2a3a55;vertical-align:top}
+  tr:nth-child(even) td{background:#f5f8ff}
+
+  .step-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:16px 0}
+  .step{background:#f0f7ff;border:1px solid #c8dcf5;border-radius:8px;padding:12px;font-size:0.77rem}
+  .step .num{font-size:1.4rem;font-weight:800;color:#00e5ff;line-height:1}
+  .step h4{font-size:0.78rem;font-weight:700;margin:6px 0 4px;color:#0b0f18}
+
+  .print-btn{position:fixed;top:16px;right:16px;background:#00e5ff;color:#0b0f18;border:none;padding:10px 20px;border-radius:6px;font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:0.82rem;cursor:pointer;box-shadow:0 4px 16px rgba(0,229,255,0.35);z-index:999}
+  .print-btn:hover{background:#33ecff}
+
+  .divider{border:none;border-top:1px solid #e0e8f0;margin:30px 0}
+  .badge{display:inline-block;padding:2px 8px;border-radius:3px;font-size:0.62rem;font-weight:700;font-family:'Space Mono',monospace;margin-left:6px;vertical-align:middle}
+  .badge-plain{background:#fff3cd;color:#7c5f00;border:1px solid #ffc107}
+  .badge-enc  {background:#e8fdf3;color:#0a3d26;border:1px solid #69d1a2}
+  .badge-secret{background:#fff0f0;color:#cc2200;border:1px solid #ffaaaa}
+  .footer{margin-top:50px;padding:20px 60px;background:#f8faff;border-top:1px solid #e0e8f0;font-size:0.7rem;color:#8899bb;display:flex;justify-content:space-between}
+</style>
+</head>
+<body>
+
+<button class="print-btn no-print" onclick="window.print()">🖨️ Save as PDF</button>
+
+<!-- ══ COVER ══ -->
+<div class="cover">
+  <div class="chip" style="margin-bottom:16px;display:inline-block">ENTERPRISE SECURITY KEY MANAGER</div>
+  <h1>Professional Key Usage Guide</h1>
+  <h2>How to integrate generated keys into your Spring Boot application</h2>
+  <div class="meta">
+    <span>Algorithm: <strong style="color:#fff">${algo}</strong></span>
+    <span>Cipher: <strong style="color:#fff">${jca}</strong></span>
+    <span>Key Bits: <strong style="color:#fff">${bits}-bit</strong></span>
+    <span>Generated: <strong style="color:#fff">${now}</strong></span>
+  </div>
+</div>
+
+<div class="page">
+
+<!-- ══ 1. WHAT YOU GENERATED ══ -->
+<h2 class="sec">1 · What You Generated</h2>
+<p>This tool generated a complete cryptographic key hierarchy for <strong>${jca}</strong> with HKDF-SHA256 key derivation. Here is what each field means and how secret it must be kept:</p>
+
+<table>
+  <tr><th>Field</th><th>Type</th><th>Bits</th><th>Storage Rule</th></tr>
+  <tr><td><strong>jasyptPassword</strong> <span class="badge badge-secret">TOP SECRET</span></td><td>Jasypt encryptor password</td><td>256-bit entropy</td><td>Environment variable / Secrets Manager ONLY</td></tr>
+  <tr><td><strong>iv</strong> <span class="badge badge-enc">ENC()</span></td><td>12-byte AES-GCM nonce</td><td>96</td><td>Decrypt with jasyptPassword at runtime</td></tr>
+  <tr><td><strong>secretKey</strong> <span class="badge badge-enc">ENC()</span></td><td>HKDF-derived AES-256 key</td><td>256</td><td>Safe in application.properties as ENC()</td></tr>
+  <tr><td><strong>jwtSecret</strong> <span class="badge badge-enc">ENC()</span></td><td>HKDF-derived HS512 JWT key</td><td>512</td><td>Safe in application.properties as ENC()</td></tr>
+  <tr><td><strong>salt</strong> <span class="badge badge-enc">ENC()</span></td><td>HKDF context salt</td><td>256</td><td>Safe in application.properties as ENC()</td></tr>
+</table>
+
+${keySection}
+
+<!-- ══ 2. KEY HIERARCHY ══ -->
+<h2 class="sec">2 · Key Generation Hierarchy</h2>
+<div class="step-grid">
+  <div class="step"><div class="num">01</div><h4>SecureRandom</h4>Auto-generated 32-char Jasypt password using SecureRandom.getInstanceStrong()</div>
+  <div class="step"><div class="num">02</div><h4>Internal Root</h4>${bits}-bit random bytes via SecureRandom used internally for derivation (never returned)</div>
+  <div class="step"><div class="num">03</div><h4>IV</h4>12 random bytes (96-bit) for ${jca} → Jasypt ENC()</div>
+  <div class="step"><div class="num">04</div><h4>HKDF-SHA256</h4>Derives secretKey (256-bit) and jwtSecret (512-bit) from internal root + salt</div>
+  <div class="step"><div class="num">05</div><h4>Jasypt ENC()</h4>iv, secretKey, jwtSecret, salt are all wrapped with PBEWITHHMACSHA512ANDAES_256</div>
+  <div class="step"><div class="num">06</div><h4>Download</h4>encryption.properties contains all values, ready to paste into your app</div>
+</div>
+
+<!-- ══ 3. SPRING BOOT SETUP ══ -->
+<h2 class="sec">3 · Spring Boot Application Setup</h2>
+
+<h3>Step 1 — Add Jasypt dependency (pom.xml)</h3>
+<pre>&lt;dependency&gt;
+    &lt;groupId&gt;com.github.ulisesbocchio&lt;/groupId&gt;
+    &lt;artifactId&gt;jasypt-spring-boot-starter&lt;/artifactId&gt;
+    &lt;version&gt;3.0.5&lt;/version&gt;
+&lt;/dependency&gt;</pre>
+
+<h3>Step 2 — application.properties (safe to commit)</h3>
+<pre><span class="c"># ── Jasypt algorithm — must match what the Key Manager used ────────────────</span>
+<span class="k">jasypt.encryptor.algorithm</span>=${jasyptAlgorithm}
+<span class="k">jasypt.encryptor.iv-generator-classname</span>=${jasyptIvGenerator}
+<span class="k">jasypt.encryptor.salt-generator-classname</span>=${jasyptSaltGenerator}
+<span class="k">jasypt.encryptor.key-obtention-iterations</span>=${jasyptIterations}
+<span class="c"># NOTE: jasypt.encryptor.password is NOT here — it comes from the environment</span>
+
+<span class="c"># ── Your generated keys (ENC values are safe to commit) ───────────────────</span>
+<span class="k">security.iv</span>=ENC(your-iv-value-here)
+<span class="k">security.secretKey</span>=ENC(your-secret-key-here)
+<span class="k">security.jwtSecret</span>=ENC(your-jwt-secret-here)
+<span class="k">security.salt</span>=ENC(your-salt-here)
+<span class="k">security.jwt.signing-algorithm</span>=${jwtAlgorithm}
+</pre>
+
+<h3>Step 3 — Set the Jasypt password as environment variable</h3>
+<pre><span class="c"># Linux / macOS</span>
+<span class="g">export</span> JASYPT_ENCRYPTOR_PASSWORD=<span class="s">"your-jasypt-password-here"</span>
+
+<span class="c"># Windows PowerShell</span>
+<span class="g">$env:JASYPT_ENCRYPTOR_PASSWORD</span>=<span class="s">"your-jasypt-password-here"</span>
+
+<span class="c"># Docker</span>
+docker run -e <span class="k">JASYPT_ENCRYPTOR_PASSWORD</span>=<span class="s">"your-jasypt-password-here"</span> your-image
+
+<span class="c"># Kubernetes Secret</span>
+kubectl create secret generic jasypt-secret \\
+  --from-literal=<span class="k">JASYPT_ENCRYPTOR_PASSWORD</span>=<span class="s">"your-jasypt-password-here"</span></pre>
+
+<h3>Step 4 — Read decrypted keys in your Spring Boot app</h3>
+<pre><span class="kw">@Configuration</span>
+<span class="kw">@ConfigurationProperties</span>(prefix = <span class="s">"security"</span>)
+<span class="kw">public class</span> <span class="k">SecurityProperties</span> {
+    <span class="c">// Jasypt automatically decrypts ENC() values on startup</span>
+    <span class="kw">private</span> String secretKey;   <span class="c">// decrypted AES-256 key (Base64)</span>
+    <span class="kw">private</span> String jwtSecret;   <span class="c">// decrypted HS512 JWT key (Base64)</span>
+    <span class="kw">private</span> String iv;          <span class="c">// decrypted 12-byte IV (Base64)</span>
+    <span class="kw">private</span> String salt;        <span class="c">// decrypted salt (Base64)</span>
+    <span class="c">// getters / setters ...</span>
+}</pre>
+
+<!-- ══ 4. JWT TOKENS ══ -->
+<h2 class="sec">4 · Generating JWT Tokens (${jwtAlgorithm})</h2>
+<div class="info-box">Your <strong>jwtSecret</strong> is an HKDF-derived key configured for <strong>${jwtAlgorithm}</strong>. Add <code>jjwt</code> to your project.</div>
+
+<h3>Maven dependency</h3>
+<pre>&lt;dependency&gt;
+    &lt;groupId&gt;io.jsonwebtoken&lt;/groupId&gt;
+    &lt;artifactId&gt;jjwt-api&lt;/artifactId&gt;
+    &lt;version&gt;0.12.5&lt;/version&gt;
+&lt;/dependency&gt;
+&lt;dependency&gt;
+    &lt;groupId&gt;io.jsonwebtoken&lt;/groupId&gt;
+    &lt;artifactId&gt;jjwt-impl&lt;/artifactId&gt;
+    &lt;version&gt;0.12.5&lt;/version&gt;
+&lt;/dependency&gt;</pre>
+
+<h3>JWT Token Provider</h3>
+<pre><span class="kw">@Service</span>
+<span class="kw">public class</span> <span class="k">JwtTokenProvider</span> {
+
+    <span class="kw">@Value</span>(<span class="s">"\${security.jwtSecret}"</span>)  <span class="c">// Jasypt auto-decrypts ENC() on startup</span>
+    <span class="kw">private</span> String jwtSecretBase64;
+
+    <span class="kw">private</span> SecretKey signingKey() {
+        <span class="kw">byte</span>[] keyBytes = Base64.getDecoder().decode(jwtSecretBase64);
+        <span class="kw">return</span> Keys.hmacShaKeyFor(keyBytes);  <span class="c">// key length validated for configured HMAC algorithm</span>
+    }
+
+    <span class="kw">public</span> String generateToken(String subject, Map&lt;String, Object&gt; claims) {
+        <span class="kw">return</span> Jwts.builder()
+            .subject(subject)
+            .claims(claims)
+            .issuedAt(<span class="kw">new</span> Date())
+            .expiration(<span class="kw">new</span> Date(System.currentTimeMillis() + 3_600_000L))
+            .signWith(signingKey(), Jwts.SIG.${jwtAlgorithm})
+            .compact();
+    }
+
+    <span class="kw">public</span> Claims validateToken(String token) {
+        <span class="kw">return</span> Jwts.parser()
+            .verifyWith(signingKey())
+            .build()
+            .parseSignedClaims(token)
+            .getPayload();
+    }
+}</pre>
+
+<!-- ══ 5. AES/GCM ENCRYPT/DECRYPT ══ -->
+<h2 class="sec">5 · ${jca} Encrypt &amp; Decrypt</h2>
+<div class="info-box">Use <strong>secretKey</strong> (256-bit) for application-level encryption. The stored <strong>iv</strong> is the base IV — for each encryption operation generate a <em>new random IV</em> and prepend it to the ciphertext.</div>
+
+<pre><span class="kw">@Service</span>
+<span class="kw">public class</span> <span class="k">AesGcmEncryptionService</span> {
+
+    <span class="kw">private static final int</span> IV_LEN   = 12;  <span class="c">// bytes — AES-GCM standard</span>
+    <span class="kw">private static final int</span> TAG_BITS = 128; <span class="c">// GCM authentication tag length</span>
+
+    <span class="kw">@Value</span>(<span class="s">"\${security.secretKey}"</span>)
+    <span class="kw">private</span> String secretKeyBase64;
+
+    <span class="kw">private</span> SecretKeySpec secretKeySpec() {
+        <span class="kw">byte</span>[] raw = Base64.getDecoder().decode(secretKeyBase64);
+        <span class="kw">return new</span> SecretKeySpec(raw, <span class="s">"AES"</span>);
+    }
+
+    <span class="c">/** Encrypt: returns Base64(randomIV + ciphertext + gcmTag) */</span>
+    <span class="kw">public</span> String encrypt(String plaintext) <span class="kw">throws</span> Exception {
+        <span class="kw">byte</span>[] iv = <span class="kw">new byte</span>[IV_LEN];
+        SecureRandom.getInstanceStrong().nextBytes(iv);
+
+        Cipher cipher = Cipher.getInstance(<span class="s">"${jca}"</span>);
+        cipher.init(Cipher.ENCRYPT_MODE, secretKeySpec(),
+                    <span class="kw">new</span> GCMParameterSpec(TAG_BITS, iv));
+
+        <span class="kw">byte</span>[] ciphertext = cipher.doFinal(plaintext.getBytes(StandardCharsets.UTF_8));
+
+        <span class="c">// Prepend IV to ciphertext → single Base64 blob</span>
+        <span class="kw">byte</span>[] combined = <span class="kw">new byte</span>[IV_LEN + ciphertext.length];
+        System.arraycopy(iv, 0, combined, 0, IV_LEN);
+        System.arraycopy(ciphertext, 0, combined, IV_LEN, ciphertext.length);
+        <span class="kw">return</span> Base64.getEncoder().encodeToString(combined);
+    }
+
+    <span class="c">/** Decrypt: extracts IV from first 12 bytes, then decrypts */</span>
+    <span class="kw">public</span> String decrypt(String base64Blob) <span class="kw">throws</span> Exception {
+        <span class="kw">byte</span>[] combined   = Base64.getDecoder().decode(base64Blob);
+        <span class="kw">byte</span>[] iv         = Arrays.copyOfRange(combined, 0, IV_LEN);
+        <span class="kw">byte</span>[] ciphertext = Arrays.copyOfRange(combined, IV_LEN, combined.length);
+
+        Cipher cipher = Cipher.getInstance(<span class="s">"${jca}"</span>);
+        cipher.init(Cipher.DECRYPT_MODE, secretKeySpec(),
+                    <span class="kw">new</span> GCMParameterSpec(TAG_BITS, iv));
+
+        <span class="kw">return new</span> String(cipher.doFinal(ciphertext), StandardCharsets.UTF_8);
+    }
+}</pre>
+
+<!-- ══ 6. PRODUCTION CHECKLIST ══ -->
+<h2 class="sec">6 · Production Deployment Checklist</h2>
+
+<div class="ok-box">✅ <strong>DO — Safe practices</strong></div>
+<ul>
+  <li>Store <code>jasyptPassword</code> in <strong>AWS Secrets Manager / HashiCorp Vault / Azure Key Vault</strong></li>
+  <li>Pass Jasypt password via environment variable: <code>JASYPT_ENCRYPTOR_PASSWORD</code></li>
+  <li>Put <code>ENC()</code> values in <code>application.properties</code> — they are safe to commit</li>
+  <li>Generate a fresh key set per environment (dev / staging / prod)</li>
+  <li>Rotate keys every 90 days using the <strong>Rotate</strong> button and re-deploying</li>
+  <li>Use <strong>a new random IV per encryption operation</strong> — never reuse IVs with the same key</li>
+  <li>Enable GCM authentication tag verification — never disable it</li>
+  <li>Use TLS 1.3 for all network transport</li>
+</ul>
+
+<div class="warn-box">⛔ <strong>DON'T — Things that break security</strong></div>
+<ul>
+  <li>Never hardcode <code>jasyptPassword</code> in source code or application.properties</li>
+  <li>Never commit the downloaded <code>encryption.properties</code> file to Git</li>
+  <li>Never log decrypted key values — even at DEBUG level</li>
+  <li>Never reuse the same IV for two encryptions with the same key (GCM nonce reuse → catastrophic)</li>
+  <li>Never disable GCM authentication tag validation</li>
+  <li>Never use ECB mode, static IVs, or MD5/SHA1 for key derivation</li>
+</ul>
+
+<!-- ══ 7. SPRING SECURITY CONFIG ══ -->
+<h2 class="sec">7 · Complete Spring Security Config Snippet</h2>
+<pre><span class="kw">@Configuration</span>
+<span class="kw">@EnableWebSecurity</span>
+<span class="kw">public class</span> <span class="k">SecurityConfig</span> {
+
+    <span class="kw">@Autowired</span> JwtTokenProvider jwtProvider;
+    <span class="kw">@Autowired</span> AesGcmEncryptionService aesService;
+
+    <span class="kw">@Bean</span>
+    <span class="kw">public</span> SecurityFilterChain filterChain(HttpSecurity http) <span class="kw">throws</span> Exception {
+        http
+            .csrf(csrf -&gt; csrf.disable())
+            .sessionManagement(s -&gt; s.sessionCreationPolicy(STATELESS))
+            .authorizeHttpRequests(auth -&gt; auth
+                .requestMatchers(<span class="s">"/auth/**"</span>).permitAll()
+                .anyRequest().authenticated()
+            )
+            .addFilterBefore(
+                <span class="kw">new</span> JwtAuthFilter(jwtProvider),
+                UsernamePasswordAuthenticationFilter.<span class="kw">class</span>
+            );
+        <span class="kw">return</span> http.build();
+    }
+}</pre>
+
+<!-- ══ 8. ENV REFERENCE TABLE ══ -->
+<h2 class="sec">8 · Environment Variable Reference</h2>
+<table>
+  <tr><th>Variable</th><th>Value source</th><th>Where to set</th></tr>
+  <tr><td><code>JASYPT_ENCRYPTOR_PASSWORD</code></td><td>The <em>jasyptPassword</em> field from this app</td><td>OS env / Docker -e / K8s Secret</td></tr>
+</table>
+
+<div class="info-box">💡 <strong>Tip:</strong> In AWS, store the Jasypt password in Secrets Manager and inject it as <code>JASYPT_ENCRYPTOR_PASSWORD</code> at startup.</div>
+
+<!-- ══ 9. ALGORITHMS BY ENVIRONMENT ══ -->
+<h2 class="sec">9 · Algorithms by Environment</h2>
+<table>
+  <tr><th>Environment</th><th>Cipher Options</th><th>JWT Signing Options</th><th>Jasypt Options</th></tr>
+  ${algorithmsByEnvironmentSection}
+</table>
+
+<!-- ══ 10. RECOMMENDATION ══ -->
+<h2 class="sec">10 · Recommended Defaults</h2>
+<div class="ok-box"><strong>Preferred for ${selectedProfile.label}:</strong><br>
+Cipher: <code>${selectedProfile.recommendedCipher}</code><br>
+JWT: <code>${selectedProfile.recommendedJwt}</code><br>
+Jasypt: <code>${selectedProfile.recommendedJasypt}</code>
+</div>
+<div class="warn-box"><strong>Avoid:</strong> ${selectedProfile.avoid}</div>
+
+<hr class="divider">
+<p style="font-size:0.72rem;color:#8899bb;text-align:center">
+  Generated by <strong>Enterprise Security Key Manager</strong> · AES/GCM/NoPadding · HKDF-SHA256 · NIST SP 800-38D · OWASP Compliant<br>
+  Confidential — Internal Use Only
+</p>
+
+</div><!-- /page -->
+
+<div class="footer no-print">
+  <span>Enterprise Security Key Manager — Professional Usage Guide</span>
+  <span>Use <strong>Ctrl+P → Save as PDF</strong> to export · or click the blue button ↗</span>
+</div>
+
+</body>
+</html>`;
+
+    try {
+        const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+        const guideUrl = URL.createObjectURL(blob);
+        // Same-tab navigation is deterministic under strict popup policies.
+        window.location.assign(guideUrl);
+        log('i', 'Opened professional usage guide in current tab.');
+    } catch (e) {
+        log('e', 'Unable to open usage guide: ' + (e?.message || e));
+        toast('Unable to open usage guide', false);
+    }
+}</script>
+
+</body>
+</html>
